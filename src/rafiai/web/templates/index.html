@@ -28,12 +28,22 @@
 
                 <div class="sidebar-item active">
                     <span>◉</span>
-                    Sentiment Analysis
+                    Knowledge Q&amp;A
                 </div>
+
+                <button type="button" class="sidebar-item train-button" id="open-knowledge-btn">
+                    <span>📚</span>
+                    Knowledge Base
+                </button>
+
+                <button type="button" class="sidebar-item train-button" id="open-learning-btn">
+                    <span>📈</span>
+                    Learning &amp; Gaps
+                </button>
 
                 <button type="button" class="sidebar-item train-button" onclick="openFeedbackModal()">
                     <span>🧠</span>
-                    Train AI
+                    Train AI (Sentiment)
                 </button>
 
                 <button type="button" class="sidebar-item" onclick="openAdminModal()">
@@ -59,25 +69,25 @@
             <header class="topbar">
                 <span>
                     RafiAI
-                    <span class="model-name">Sentiment Model</span>
+                    <span class="model-name">Local Multi-Agent &amp; Hybrid RAG</span>
                 </span>
 
                 <span class="status">
                     <span class="status-dot"></span>
-                    Local
+                    100% Free &amp; Local
                 </span>
             </header>
 
             <section class="chat-area">
 
-                <div class="welcome">
+                <div class="welcome qa-workspace">
 
                     <div class="welcome-icon">✦</div>
 
-                    <h1>Welcome to RafiAI</h1>
+                    <h1 id="qa-heading">Ask Your Local Knowledge Base</h1>
 
                     <p>
-                        Open Train AI to analyse a sentence and provide feedback.
+                        Answers are strictly grounded in your local documents in <code>data/knowledge/</code> using Hybrid Search (TF-IDF + local embeddings) and verified by the Judge Agent.
                     </p>
 
                     {% if error %}
@@ -90,11 +100,169 @@
                     </div>
                     {% endif %}
 
+                    <form id="qa-form" class="qa-form" action="/knowledge/ask" method="POST" aria-labelledby="qa-heading">
+                        <div class="qa-field">
+                            <label for="qa-question">Your question <span aria-hidden="true">*</span></label>
+                            <textarea
+                                id="qa-question"
+                                name="question"
+                                rows="3"
+                                placeholder="e.g., Can I work from home on Mondays?"
+                                aria-describedby="qa-hint"
+                                enterkeyhint="send"
+                                required></textarea>
+                            <span id="qa-hint" class="qa-hint">Press Enter to send, or Shift+Enter for a new line.</span>
+                        </div>
+                        <div class="qa-actions">
+                            <button type="submit" class="feedback-button" id="qa-submit-btn">Ask RafiAI</button>
+                            <button type="button" class="secondary-button" id="reset-chat-btn">New Chat</button>
+                            <button type="button" class="secondary-button" id="manage-docs-btn">Manage Documents</button>
+                        </div>
+                    </form>
+
+                    <div id="qa-status" class="qa-status" role="status" aria-live="polite" hidden></div>
+
+                    <div id="qa-result" class="qa-result-card" hidden>
+                        <div class="qa-meta-row" id="qa-meta-row"></div>
+                        <p class="qa-rewritten" id="qa-rewritten" hidden></p>
+                        <p class="qa-answer-text" id="qa-answer-text"></p>
+                        <p class="qa-uncertainty" id="qa-uncertainty" hidden></p>
+                        <div id="qa-citations-wrap" class="qa-citations" hidden>
+                            <h3>Verified Citations</h3>
+                            <ul id="qa-citations-list"></ul>
+                        </div>
+                        <div class="qa-feedback-bar" id="qa-feedback-bar" hidden>
+                            <span class="qa-feedback-label">Help RafiAI learn:</span>
+                            <button type="button" class="secondary-button qa-rate-btn" id="qa-helpful-btn">👍 Helpful</button>
+                            <button type="button" class="secondary-button qa-rate-btn" id="qa-wrong-btn">👎 Wrong</button>
+                            <button type="button" class="secondary-button qa-rate-btn" id="qa-teach-btn">✏️ Teach Fact</button>
+                        </div>
+                        <div id="qa-feedback-status" class="qa-status" role="status" aria-live="polite" hidden></div>
+                    </div>
+
                 </div>
 
             </section>
 
         </main>
+
+    </div>
+
+
+    <!-- Knowledge Base Modal -->
+
+    <div class="modal-overlay" id="knowledge-modal" aria-hidden="true">
+
+        <div class="modal">
+
+            <button type="button" class="modal-close" id="close-knowledge-btn" aria-label="Close knowledge modal">
+                &times;
+            </button>
+
+            <div class="modal-icon">📚</div>
+
+            <h2 id="add-doc-heading">Local Knowledge Base</h2>
+
+            <p class="modal-description">
+                Save documents once into <code>data/knowledge/</code> so RafiAI can search them anytime without pasting text again.
+            </p>
+
+            <div class="result-card">
+                <span class="card-label">INDEXED DOCUMENTS</span>
+                <ul id="kb-doc-list" class="kb-doc-list"></ul>
+                <button type="button" class="secondary-button" id="kb-sync-btn">Sync Folder</button>
+            </div>
+
+            <form id="add-doc-form" action="/knowledge/documents" method="POST" aria-labelledby="add-doc-heading">
+                <label for="kb-doc-name">Document name <span aria-hidden="true">*</span></label>
+                <input
+                    type="text"
+                    id="kb-doc-name"
+                    name="name"
+                    placeholder="e.g., project_notes.txt"
+                    autocorrect="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    required>
+
+                <label for="kb-doc-content">Reference text <span aria-hidden="true">*</span></label>
+                <textarea
+                    id="kb-doc-content"
+                    name="content"
+                    rows="5"
+                    placeholder="Paste reference facts here once..."
+                    required></textarea>
+
+                <button type="submit" class="feedback-button modal-submit" id="kb-save-btn">
+                    Save &amp; Index Document
+                </button>
+            </form>
+
+            <div id="kb-status" class="qa-status" role="status" aria-live="polite" hidden></div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Learning & Knowledge Gaps Modal -->
+
+    <div class="modal-overlay" id="learning-modal" aria-hidden="true">
+
+        <div class="modal">
+
+            <button type="button" class="modal-close" id="close-learning-btn" aria-label="Close learning modal">
+                &times;
+            </button>
+
+            <div class="modal-icon">📈</div>
+
+            <h2 id="learning-heading">Local ML Learning &amp; Knowledge Gaps</h2>
+
+            <p class="modal-description">
+                Review unanswered questions, teach RafiAI new verified facts, and train your local scikit-learn Reranker from 👍/👎 feedback.
+            </p>
+
+            <div class="result-card">
+                <span class="card-label">LEARNING STATS</span>
+                <p id="learning-stats-text" class="learning-stats-text">Loading stats...</p>
+                <button type="button" class="feedback-button" id="train-reranker-btn">
+                    Train Local ML Reranker
+                </button>
+            </div>
+
+            <div class="result-card">
+                <span class="card-label">OPEN KNOWLEDGE GAPS (UNANSWERED QUESTIONS)</span>
+                <ul id="kb-gaps-list" class="kb-doc-list"></ul>
+            </div>
+
+            <form id="teach-form" action="/knowledge/teach" method="POST" aria-labelledby="learning-heading">
+                <input type="hidden" id="teach-gap-id" name="gap_id" value="">
+
+                <label for="teach-topic">Question or topic to teach <span aria-hidden="true">*</span></label>
+                <input
+                    type="text"
+                    id="teach-topic"
+                    name="topic"
+                    placeholder="e.g., What is RafiAI's goal?"
+                    required>
+
+                <label for="teach-fact">Verified fact / answer <span aria-hidden="true">*</span></label>
+                <textarea
+                    id="teach-fact"
+                    name="fact"
+                    rows="4"
+                    placeholder="Write the verified fact to save in learned_knowledge.md..."
+                    required></textarea>
+
+                <button type="submit" class="feedback-button modal-submit" id="teach-submit-btn">
+                    Teach &amp; Index Fact
+                </button>
+            </form>
+
+            <div id="learning-status" class="qa-status" role="status" aria-live="polite" hidden></div>
+
+        </div>
 
     </div>
 
@@ -704,6 +872,405 @@
         adminModal.addEventListener("click", function (event) {
             if (event.target === adminModal) {
                 closeAdminModal();
+            }
+        });
+
+
+        // LOCAL KNOWLEDGE BASE & MULTI-AGENT Q&A
+
+        const qaForm = document.getElementById("qa-form");
+        const qaQuestion = document.getElementById("qa-question");
+        const qaSubmitBtn = document.getElementById("qa-submit-btn");
+        const qaStatus = document.getElementById("qa-status");
+        const qaResult = document.getElementById("qa-result");
+        const qaMetaRow = document.getElementById("qa-meta-row");
+        const qaRewritten = document.getElementById("qa-rewritten");
+        const qaAnswerText = document.getElementById("qa-answer-text");
+        const qaUncertainty = document.getElementById("qa-uncertainty");
+        const qaCitationsWrap = document.getElementById("qa-citations-wrap");
+        const qaCitationsList = document.getElementById("qa-citations-list");
+        const qaFeedbackBar = document.getElementById("qa-feedback-bar");
+        const qaHelpfulBtn = document.getElementById("qa-helpful-btn");
+        const qaWrongBtn = document.getElementById("qa-wrong-btn");
+        const qaTeachBtn = document.getElementById("qa-teach-btn");
+        const qaFeedbackStatus = document.getElementById("qa-feedback-status");
+        const resetChatBtn = document.getElementById("reset-chat-btn");
+
+        const learningModal = document.getElementById("learning-modal");
+        const openLearningBtn = document.getElementById("open-learning-btn");
+        const closeLearningBtn = document.getElementById("close-learning-btn");
+        const learningStatsText = document.getElementById("learning-stats-text");
+        const trainRerankerBtn = document.getElementById("train-reranker-btn");
+        const kbGapsList = document.getElementById("kb-gaps-list");
+        const teachForm = document.getElementById("teach-form");
+        const teachGapId = document.getElementById("teach-gap-id");
+        const teachTopic = document.getElementById("teach-topic");
+        const teachFact = document.getElementById("teach-fact");
+        const teachSubmitBtn = document.getElementById("teach-submit-btn");
+        const learningStatus = document.getElementById("learning-status");
+
+        let lastInteractionId = null;
+        let lastAskedQuestion = "";
+
+        const knowledgeModal = document.getElementById("knowledge-modal");
+        const openKnowledgeBtn = document.getElementById("open-knowledge-btn");
+        const manageDocsBtn = document.getElementById("manage-docs-btn");
+        const closeKnowledgeBtn = document.getElementById("close-knowledge-btn");
+        const kbDocList = document.getElementById("kb-doc-list");
+        const kbSyncBtn = document.getElementById("kb-sync-btn");
+        const addDocForm = document.getElementById("add-doc-form");
+        const kbSaveBtn = document.getElementById("kb-save-btn");
+        const kbStatus = document.getElementById("kb-status");
+
+        // IME-safe Enter-to-submit in Q&A textarea
+        qaQuestion.addEventListener("keydown", function (event) {
+            if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                if (event.isComposing || event.keyCode === 229) {
+                    return;
+                }
+                qaForm.requestSubmit();
+            }
+        });
+
+        function setStatus(element, text, isError) {
+            element.textContent = text;
+            element.className = isError ? "error-message" : "success-message";
+            element.hidden = false;
+        }
+
+        function renderKnowledgeDocuments(documents) {
+            kbDocList.innerHTML = "";
+            if (!documents || documents.length === 0) {
+                const empty = document.createElement("li");
+                empty.textContent = "No documents indexed yet.";
+                kbDocList.appendChild(empty);
+                return;
+            }
+            for (const doc of documents) {
+                const li = document.createElement("li");
+                li.textContent = `${doc.source} — ${doc.chunk_count} chunk(s), ${doc.embedded_chunks} embedded`;
+                kbDocList.appendChild(li);
+            }
+        }
+
+        async function loadKnowledgeDocuments() {
+            try {
+                const response = await fetch("/knowledge/documents");
+                const data = await response.json();
+                if (response.ok) {
+                    renderKnowledgeDocuments(data.documents);
+                }
+            } catch (_) {
+                // Keep quiet on initial load failure
+            }
+        }
+
+        function openKnowledgeModal() {
+            kbStatus.hidden = true;
+            knowledgeModal.classList.add("active");
+            knowledgeModal.setAttribute("aria-hidden", "false");
+            loadKnowledgeDocuments();
+        }
+
+        function closeKnowledgeModal() {
+            knowledgeModal.classList.remove("active");
+            knowledgeModal.setAttribute("aria-hidden", "true");
+        }
+
+        openKnowledgeBtn.addEventListener("click", openKnowledgeModal);
+        manageDocsBtn.addEventListener("click", openKnowledgeModal);
+        closeKnowledgeBtn.addEventListener("click", closeKnowledgeModal);
+        knowledgeModal.addEventListener("click", function (event) {
+            if (event.target === knowledgeModal) {
+                closeKnowledgeModal();
+            }
+        });
+
+        kbSyncBtn.addEventListener("click", async function () {
+            kbSyncBtn.disabled = true;
+            kbSyncBtn.textContent = "Syncing...";
+            try {
+                const response = await fetch("/knowledge/sync", { method: "POST" });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || "Sync failed.");
+                }
+                renderKnowledgeDocuments(data.documents);
+                setStatus(kbStatus, `${data.message} (${data.summary.total_documents} docs, ${data.summary.total_chunks} chunks)`, false);
+            } catch (error) {
+                setStatus(kbStatus, error.message, true);
+            } finally {
+                kbSyncBtn.disabled = false;
+                kbSyncBtn.textContent = "Sync Folder";
+            }
+        });
+
+        addDocForm.addEventListener("submit", async function (event) {
+            event.preventDefault();
+            kbSaveBtn.disabled = true;
+            kbSaveBtn.textContent = "Indexing...";
+            kbStatus.hidden = true;
+            try {
+                const response = await fetch("/knowledge/documents", {
+                    method: "POST",
+                    body: new FormData(addDocForm)
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || "Could not save document.");
+                }
+                renderKnowledgeDocuments(data.documents);
+                setStatus(kbStatus, data.message, false);
+                addDocForm.reset();
+            } catch (error) {
+                setStatus(kbStatus, error.message, true);
+            } finally {
+                kbSaveBtn.disabled = false;
+                kbSaveBtn.textContent = "Save & Index Document";
+            }
+        });
+
+        qaForm.addEventListener("submit", async function (event) {
+            event.preventDefault();
+            const question = qaQuestion.value.trim();
+            if (!question) {
+                qaQuestion.focus();
+                return;
+            }
+
+            qaSubmitBtn.disabled = true;
+            qaSubmitBtn.textContent = "Thinking locally...";
+            qaResult.hidden = true;
+            setStatus(qaStatus, "Running Hybrid Retrieval → Responder → Judge locally...", false);
+
+            try {
+                const response = await fetch("/knowledge/ask", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ question })
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || "Failed to answer question.");
+                }
+
+                qaStatus.hidden = true;
+                qaMetaRow.innerHTML = "";
+                const badges = [
+                    `Status: ${data.status}`,
+                    `Judge: ${data.judge_verdict || "N/A"}`,
+                    `Iterations: ${data.iterations}/${data.max_iterations}`
+                ];
+                for (const text of badges) {
+                    const span = document.createElement("span");
+                    span.className = "qa-badge";
+                    span.textContent = text;
+                    qaMetaRow.appendChild(span);
+                }
+
+                qaAnswerText.textContent = data.answer;
+
+                if (data.rewritten_question) {
+                    qaRewritten.textContent = `Understood follow-up as: "${data.rewritten_question}"`;
+                    qaRewritten.hidden = false;
+                } else {
+                    qaRewritten.hidden = true;
+                }
+
+                if (data.uncertainty_note) {
+                    qaUncertainty.textContent = "Note: " + data.uncertainty_note;
+                    qaUncertainty.hidden = false;
+                } else {
+                    qaUncertainty.hidden = true;
+                }
+
+                qaCitationsList.innerHTML = "";
+                if (data.citations && data.citations.length > 0) {
+                    for (const citation of data.citations) {
+                        const li = document.createElement("li");
+                        li.textContent = `[${citation.section_id}] "${citation.quote}"`;
+                        qaCitationsList.appendChild(li);
+                    }
+                    qaCitationsWrap.hidden = false;
+                } else {
+                    qaCitationsWrap.hidden = true;
+                }
+
+                lastInteractionId = data.interaction_id;
+                lastAskedQuestion = data.rewritten_question || data.question || "";
+                qaFeedbackStatus.hidden = true;
+                qaFeedbackBar.hidden = lastInteractionId === null || lastInteractionId === undefined;
+                qaHelpfulBtn.disabled = false;
+                qaWrongBtn.disabled = false;
+
+                qaResult.hidden = false;
+            } catch (error) {
+                setStatus(qaStatus, error.message, true);
+            } finally {
+                qaSubmitBtn.disabled = false;
+                qaSubmitBtn.textContent = "Ask RafiAI";
+            }
+        });
+
+        resetChatBtn.addEventListener("click", async function () {
+            await fetch("/knowledge/reset-chat", { method: "POST" });
+            qaResult.hidden = true;
+            qaQuestion.value = "";
+            setStatus(qaStatus, "Started a new conversation (memory cleared).", false);
+        });
+
+        async function sendQaFeedback(isHelpful) {
+            if (lastInteractionId === null || lastInteractionId === undefined) {
+                return;
+            }
+            qaHelpfulBtn.disabled = true;
+            qaWrongBtn.disabled = true;
+            try {
+                const response = await fetch("/knowledge/feedback", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ interaction_id: lastInteractionId, is_helpful: isHelpful })
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || "Could not save feedback.");
+                }
+                const rows = data.result.total_labeled_ml_rows;
+                setStatus(
+                    qaFeedbackStatus,
+                    `${isHelpful ? "Saved 👍 feedback." : "Saved 👎 feedback."} Labeled ML rows: ${rows}.`,
+                    false
+                );
+            } catch (error) {
+                setStatus(qaFeedbackStatus, error.message, true);
+                qaHelpfulBtn.disabled = false;
+                qaWrongBtn.disabled = false;
+            }
+        }
+
+        qaHelpfulBtn.addEventListener("click", function () { sendQaFeedback(true); });
+        qaWrongBtn.addEventListener("click", function () { sendQaFeedback(false); });
+        qaTeachBtn.addEventListener("click", function () {
+            openLearningModal(lastAskedQuestion, "");
+        });
+
+        function renderLearningPanel(gaps, stats) {
+            if (stats) {
+                const rerankerState = stats.reranker_trained
+                    ? `Trained (${Math.round((stats.reranker_metadata.training_accuracy || 0) * 100)}% train acc)`
+                    : "Not trained yet (needs ≥6 labeled rows)";
+                learningStatsText.textContent =
+                    `Interactions: ${stats.total_interactions} | 👍 ${stats.helpful_count} / 👎 ${stats.wrong_count} | ` +
+                    `Open Gaps: ${stats.open_knowledge_gaps} | ML Rows: ${stats.labeled_ml_rows} | Reranker: ${rerankerState}`;
+            }
+
+            kbGapsList.innerHTML = "";
+            if (!gaps || gaps.length === 0) {
+                const empty = document.createElement("li");
+                empty.textContent = "No open knowledge gaps right now.";
+                kbGapsList.appendChild(empty);
+                return;
+            }
+
+            for (const gap of gaps) {
+                const li = document.createElement("li");
+                li.className = "gap-row";
+                const text = document.createElement("span");
+                text.textContent = `#${gap.id}: ${gap.question}`;
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "secondary-button gap-fill-btn";
+                btn.textContent = "Teach";
+                btn.addEventListener("click", function () {
+                    teachGapId.value = String(gap.id);
+                    teachTopic.value = gap.question;
+                    teachFact.focus();
+                });
+                li.append(text, btn);
+                kbGapsList.appendChild(li);
+            }
+        }
+
+        async function loadLearningData() {
+            try {
+                const response = await fetch("/knowledge/gaps");
+                const data = await response.json();
+                if (response.ok) {
+                    renderLearningPanel(data.gaps, data.learning_stats);
+                }
+            } catch (_) {
+                // Ignore transient errors on modal open
+            }
+        }
+
+        function openLearningModal(prefillTopic = "", prefillGapId = "") {
+            learningStatus.hidden = true;
+            teachGapId.value = prefillGapId;
+            if (prefillTopic) {
+                teachTopic.value = prefillTopic;
+            }
+            learningModal.classList.add("active");
+            learningModal.setAttribute("aria-hidden", "false");
+            loadLearningData();
+        }
+
+        function closeLearningModal() {
+            learningModal.classList.remove("active");
+            learningModal.setAttribute("aria-hidden", "true");
+        }
+
+        openLearningBtn.addEventListener("click", function () { openLearningModal(); });
+        closeLearningBtn.addEventListener("click", closeLearningModal);
+        learningModal.addEventListener("click", function (event) {
+            if (event.target === learningModal) {
+                closeLearningModal();
+            }
+        });
+
+        trainRerankerBtn.addEventListener("click", async function () {
+            trainRerankerBtn.disabled = true;
+            trainRerankerBtn.textContent = "Training local ML Reranker...";
+            learningStatus.hidden = true;
+            try {
+                const response = await fetch("/knowledge/train-reranker", { method: "POST" });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || "Reranker training failed.");
+                }
+                await loadLearningData();
+                setStatus(learningStatus, data.report.message, !data.report.trained);
+            } catch (error) {
+                setStatus(learningStatus, error.message, true);
+            } finally {
+                trainRerankerBtn.disabled = false;
+                trainRerankerBtn.textContent = "Train Local ML Reranker";
+            }
+        });
+
+        teachForm.addEventListener("submit", async function (event) {
+            event.preventDefault();
+            teachSubmitBtn.disabled = true;
+            teachSubmitBtn.textContent = "Saving & Indexing...";
+            learningStatus.hidden = true;
+            try {
+                const response = await fetch("/knowledge/teach", {
+                    method: "POST",
+                    body: new FormData(teachForm)
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || "Could not save fact.");
+                }
+                renderLearningPanel(data.gaps, data.learning_stats);
+                setStatus(learningStatus, data.message, false);
+                teachForm.reset();
+                teachGapId.value = "";
+            } catch (error) {
+                setStatus(learningStatus, error.message, true);
+            } finally {
+                teachSubmitBtn.disabled = false;
+                teachSubmitBtn.textContent = "Teach & Index Fact";
             }
         });
 

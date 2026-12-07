@@ -1,15 +1,18 @@
-
 [build-system]
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "rafiai"
-version = "0.1.0"
-description = "Local artificial intelligence learning project"
+version = "0.2.0"
+description = "100% Free & Local-First AI, Machine Learning, and Multi-Agent Hybrid RAG project"
 dependencies = [
+    "Flask",
+    "joblib",
+    "nltk",
     "numpy",
     "pandas",
+    "pypdf",
     "scikit-learn"
 ]
 

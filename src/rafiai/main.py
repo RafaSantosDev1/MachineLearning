@@ -4,6 +4,7 @@ from rafiai.predict import predict_sentiment
 from rafiai.development import run_development
 from rafiai.feedback_storage import save_feedback
 from rafiai.web.app import run_web
+from rafiai.agents.cli import run_knowledge_qa_cli
 
 
 def collect_feedback(user_text, prediction, classes):
@@ -133,6 +134,7 @@ def main():
         print("1. Development Mode")
         print("2. Usage Mode")
         print("3. Web Interface")
+        print("4. Local Multi-Agent Knowledge Q&A (Hybrid RAG)")
         print("0. Exit")
 
         option = input("\nOption: ").strip()
@@ -145,6 +147,9 @@ def main():
 
         elif option == "3":
             run_web()
+
+        elif option == "4":
+            run_knowledge_qa_cli()
 
         elif option == "0":
             print("\nRafiAI closed.")

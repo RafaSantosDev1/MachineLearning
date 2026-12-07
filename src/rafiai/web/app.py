@@ -24,6 +24,11 @@ from rafiai.feedback_storage import (
     clear_feedback
 )
 from rafiai.development import run_development
+from rafiai.agents.knowledge_base import LocalKnowledgeBase
+from rafiai.agents.learning import QALearningStore, RetrievalReranker
+from rafiai.agents.local_llm import LocalLLMError
+from rafiai.agents.memory import ConversationMemory
+from rafiai.agents.orchestrator import MultiAgentOrchestrator
 
 
 app = Flask(__name__)
@@ -438,6 +443,220 @@ def admin_development_status():
         "running": training_status["running"],
         "output": training_status["output"],
         "error": training_status["error"]
+    })
+
+
+def get_reranker():
+    reranker = app.config.get("RERANKER")
+    if reranker is None:
+        reranker = RetrievalReranker()
+        app.config["RERANKER"] = reranker
+    return reranker
+
+
+def get_knowledge_base():
+    kb = app.config.get("KNOWLEDGE_BASE")
+    if kb is None:
+        kb = LocalKnowledgeBase(reranker=get_reranker())
+        kb.ingest_directory()
+        app.config["KNOWLEDGE_BASE"] = kb
+    return kb
+
+
+def get_learning_store():
+    store = app.config.get("LEARNING_STORE")
+    if store is None:
+        store = QALearningStore()
+        app.config["LEARNING_STORE"] = store
+    return store
+
+
+def get_conversation_memory():
+    memory = app.config.get("CONVERSATION_MEMORY")
+    if memory is None:
+        memory = ConversationMemory(max_turns=6)
+        app.config["CONVERSATION_MEMORY"] = memory
+    return memory
+
+
+def get_orchestrator():
+    orchestrator = app.config.get("ORCHESTRATOR")
+    if orchestrator is None:
+        orchestrator = MultiAgentOrchestrator()
+        app.config["ORCHESTRATOR"] = orchestrator
+    return orchestrator
+
+
+# KNOWLEDGE BASE, MULTI-TURN CHAT & LOCAL ML LEARNING (100% FREE & LOCAL)
+
+@app.route("/knowledge/documents", methods=["GET"])
+def knowledge_list_documents():
+    kb = get_knowledge_base()
+    return jsonify({
+        "documents": kb.list_documents(),
+        "stats": kb.get_stats()
+    })
+
+
+@app.route("/knowledge/documents", methods=["POST"])
+def knowledge_add_document():
+    data = request.get_json(silent=True) or request.form
+    name = str(data.get("name", "")).strip()
+    content = str(data.get("content", "")).strip()
+
+    if not name or not content:
+        return jsonify({
+            "error": "Please provide both a document name and text content."
+        }), 400
+
+    kb = get_knowledge_base()
+    result = kb.save_document_file(name, content)
+    return jsonify({
+        "message": f"Saved and indexed '{result['source']}'.",
+        "result": result,
+        "documents": kb.list_documents(),
+        "stats": kb.get_stats()
+    })
+
+
+@app.route("/knowledge/sync", methods=["POST"])
+def knowledge_sync():
+    kb = get_knowledge_base()
+    summary = kb.ingest_directory(prune_missing=True)
+    return jsonify({
+        "message": "Knowledge folder synced.",
+        "summary": summary,
+        "documents": kb.list_documents()
+    })
+
+
+@app.route("/knowledge/reset-chat", methods=["POST"])
+def knowledge_reset_chat():
+    get_conversation_memory().clear()
+    return jsonify({
+        "message": "Conversation memory cleared."
+    })
+
+
+@app.route("/knowledge/ask", methods=["POST"])
+def knowledge_ask():
+    data = request.get_json(silent=True) or request.form
+    question = str(data.get("question", "")).strip()
+
+    if not question:
+        return jsonify({
+            "error": "Please enter a question."
+        }), 400
+
+    kb = get_knowledge_base()
+    orchestrator = get_orchestrator()
+    memory = get_conversation_memory()
+    learning_store = get_learning_store()
+
+    try:
+        state = orchestrator.run_on_knowledge_base(
+            question,
+            kb,
+            memory=memory,
+            learning_store=learning_store,
+        )
+    except LocalLLMError as error:
+        return jsonify({
+            "error": str(error)
+        }), 503
+
+    final = state.final_output
+    return jsonify({
+        "interaction_id": state.interaction_id,
+        "question": state.question,
+        "rewritten_question": state.rewritten_question,
+        "answer": final.answer if final else "",
+        "answered": final.answered if final else False,
+        "citations": [c.to_dict() for c in final.citations] if final else [],
+        "uncertainty_note": final.uncertainty_note if final else None,
+        "status": state.status,
+        "judge_verdict": state.judge_result.verdict if state.judge_result else None,
+        "iterations": state.iteration,
+        "max_iterations": state.max_iterations,
+        "retrieved_chunks": [chunk.to_dict() for chunk in state.retrieved_chunks],
+        "history": [entry.to_dict() for entry in state.history]
+    })
+
+
+@app.route("/knowledge/feedback", methods=["POST"])
+def knowledge_feedback():
+    data = request.get_json(silent=True) or request.form
+    raw_id = data.get("interaction_id")
+    raw_helpful = data.get("is_helpful")
+
+    try:
+        interaction_id = int(raw_id)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid interaction_id."}), 400
+
+    if isinstance(raw_helpful, bool):
+        is_helpful = raw_helpful
+    else:
+        is_helpful = str(raw_helpful).strip().lower() in {"true", "1", "yes"}
+
+    store = get_learning_store()
+    try:
+        result = store.submit_feedback(interaction_id, is_helpful=is_helpful)
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 404
+
+    return jsonify({
+        "message": "Feedback saved for local ML learning.",
+        "result": result,
+        "learning_stats": store.get_learning_stats(get_reranker()),
+    })
+
+
+@app.route("/knowledge/teach", methods=["POST"])
+def knowledge_teach():
+    data = request.get_json(silent=True) or request.form
+    topic = str(data.get("topic", "")).strip()
+    fact = str(data.get("fact", "")).strip()
+    raw_gap_id = data.get("gap_id")
+    gap_id = int(raw_gap_id) if raw_gap_id not in (None, "") else None
+
+    if not topic or not fact:
+        return jsonify({
+            "error": "Please provide both a topic/question and a verified fact."
+        }), 400
+
+    kb = get_knowledge_base()
+    store = get_learning_store()
+    result = store.teach_fact(topic, fact, kb, gap_id=gap_id)
+    return jsonify({
+        "message": f"Learned and indexed into '{result['source']}'.",
+        "result": result,
+        "gaps": store.list_knowledge_gaps(status="open"),
+        "learning_stats": store.get_learning_stats(get_reranker()),
+    })
+
+
+@app.route("/knowledge/gaps", methods=["GET"])
+def knowledge_gaps():
+    store = get_learning_store()
+    reranker = get_reranker()
+    return jsonify({
+        "gaps": store.list_knowledge_gaps(status="open"),
+        "learning_stats": store.get_learning_stats(reranker),
+    })
+
+
+@app.route("/knowledge/train-reranker", methods=["POST"])
+def knowledge_train_reranker():
+    store = get_learning_store()
+    reranker = get_reranker()
+    report = store.train_reranker(reranker)
+    # Ensure active KnowledgeBase points at the freshly trained reranker
+    kb = get_knowledge_base()
+    kb.reranker = reranker
+    return jsonify({
+        "report": report,
+        "learning_stats": store.get_learning_stats(reranker),
     })
 
 
